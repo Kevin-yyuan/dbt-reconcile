@@ -96,3 +96,59 @@ models:
               arguments:
                 compare_model: ref('stg_refunds')
                 compare_column: amount
+
+  - name: fct_revenue_monthly
+    description: >
+      The one revenue model (Episode 5's fix). One row per fiscal month.
+      Every report reads this model; nobody re-derives revenue.
+    meta:
+      owner: finance
+      definition: >
+        Net revenue. Fiscal month on the 4-5-4 retail calendar (fiscal year
+        starts Sunday 2026-02-01; fiscal November 2026 is Nov 1-28). US dollars,
+        CAD converted at the fiscal month's average rate (seed fx_rates).
+      zero_check: model minus general ledger, per closed fiscal month
+    data_tests:
+      - unique_grain:
+          arguments:
+            columns: [revenue_month]
+    columns:
+      - name: revenue_month
+        description: Fiscal month, labelled by the calendar month it mostly covers.
+        data_tests: [not_null]
+      - name: revenue_usd
+        description: Net revenue in USD.
+        data_tests:
+          - reconcile_sum_by:
+              arguments:
+                compare_model: ref('gl_revenue')
+                group_by: revenue_month
+                compare_group_by: fiscal_month
+                compare_groups_only: true
+
+  - name: rpt_revenue_dashboard_buggy
+    description: >
+      Broken on purpose: the dashboard's November revenue. Calendar month
+      instead of fiscal month, and CAD summed as if it were USD. Same label,
+      same column name, different definition. The zero check against the
+      ledger catches it; nothing else does.
+    config:
+      tags: [broken_on_purpose]
+    data_tests:
+      - unique_grain:
+          arguments:
+            columns: [revenue_month]
+    columns:
+      - name: revenue_month
+        description: The trap. "2026-11" here means calendar November.
+        data_tests: [not_null, unique]
+      - name: revenue_usd
+        description: The other trap. Not all of it is USD.
+        data_tests:
+          - not_null
+          - reconcile_sum_by:
+              arguments:
+                compare_model: ref('gl_revenue')
+                group_by: revenue_month
+                compare_group_by: fiscal_month
+                compare_groups_only: true

@@ -9,9 +9,11 @@ fixed:
 buggy:
 	-dbt build --select fct_order_lines_buggy
 	-dbt build --select fct_orders_net_buggy
+	-dbt build --select rpt_revenue_dashboard_buggy
 
 report:
 	dbt show --select reconcile_report
+	dbt show --select revenue_gap
 
 demo: fixed buggy report
 

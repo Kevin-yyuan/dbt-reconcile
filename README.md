@@ -3,7 +3,7 @@
 [![demo](https://github.com/Kevin-yyuan/dbt-reconcile/actions/workflows/ci.yml/badge.svg)](https://github.com/Kevin-yyuan/dbt-reconcile/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-teal.svg)](LICENSE)
 
-**Catch the fact-table bugs that pass every test.** Three small dbt tests that reconcile a model to the table it's built from (row counts, totals, and grain), plus a runnable demo of the bug they exist to catch.
+**Catch the fact-table bugs that pass every test.** Four small dbt tests that reconcile a model to the table it's built from, or to the books (row counts, totals, totals per month, and grain), plus runnable demos of the bugs they exist to catch.
 
 Runs locally on DuckDB with synthetic data. No warehouse account needed.
 
@@ -51,6 +51,26 @@ left join {{ ref('stg_refunds') }} as r      -- one row per refund, not per orde
 
 Net revenue goes *up* when refunds are added. The refund total still reconciles, because every refund appears exactly once; it's the orders that got counted again. `reconcile_row_count` and `reconcile_sum` on gross catch it, and so does `unique_grain` on `order_id`, if someone wrote the grain down. The fix: add refunds up per order first, then join one to one.
 
+## The third bug: two truths
+
+From [Episode 5 of Grain of Truth](https://www.youtube.com/@grainoftruthdata). Sales says November revenue was **4.82M**. Finance says **4.10M**. Same orders, two numbers, and neither query has an error in it:
+
+| model | November | definition |
+|---|---:|---|
+| `rpt_revenue_dashboard_buggy` | 4,820,000.00 | calendar month, amounts summed as typed (USD and CAD mixed) |
+| `fct_revenue_monthly` (fixed) | 4,100,000.00 | fiscal month (4-5-4), CAD converted at the month's average rate |
+| `gl_revenue` (the books) | 4,100,000.00 | closed fiscal months |
+
+Don't pick a winner. Walk from one definition to the other (`dbt show --select revenue_gap`):
+
+| step | revenue | change |
+|---|---:|---:|
+| Dashboard: calendar November, amounts as typed | 4,820,000 | |
+| Fiscal November ends Nov 28: Nov 29-30 (Cyber weekend) move to fiscal December | 4,210,000 | -610,000 |
+| Convert CAD to USD at the fiscal month's rate | 4,100,000 | -110,000 |
+
+Every test you'd normally write passes on the dashboard model: `unique` and `not_null` on the month, `not_null` on revenue. The one that fails is the check that should always be zero: **model minus the general ledger, per closed month** (`reconcile_sum_by`). The fix is one revenue model with its definition and owner written down (see `meta` in `models/marts/_marts.yml`), which every report reads.
+
 ## Quickstart
 
 ```bash
@@ -62,10 +82,12 @@ pip install -r requirements.txt                       # or: uv pip install -r re
 dbt build --exclude tag:broken_on_purpose   # the fixed model: all tests pass
 dbt build --select fct_order_lines_buggy    # the buggy model: reconciliation tests fail
 dbt build --select fct_orders_net_buggy     # the fan-out: rows and gross fail, refunds still pass
+dbt build --select rpt_revenue_dashboard_buggy  # two truths: the zero check against the ledger fails
+dbt show --select revenue_gap               # the 4.82M -> 4.10M walk
 dbt show --select reconcile_report          # side-by-side counts and totals
 ```
 
-`make demo` runs all three. The seed data is committed. To regenerate it, run `python scripts/generate_data.py` (fixed seed, same numbers every time).
+`make demo` runs all of them. The seed data is committed. To regenerate it, run `python scripts/generate_data.py` (fixed seed, same numbers every time).
 
 ## The tests
 
@@ -75,6 +97,7 @@ Copy `macros/tests/` into your project (a dbt package is on the roadmap).
 |---|---|---|
 | `reconcile_row_count` | the model's row count ≠ the source's | dropped or duplicated rows |
 | `reconcile_sum` | a column's total ≠ the source's total (with optional tolerance) | dropped rows that mattered, join fan-out |
+| `reconcile_sum_by` | a total doesn't match per group (e.g. per month); `compare_groups_only` checks just the groups the other side has, like closed months in a ledger | two definitions of the same number; months that cancel out in the overall total |
 | `unique_grain` | more than one row per grain key (null-safe) | duplicates at the grain the spec says |
 
 ```yaml
@@ -127,14 +150,16 @@ If your project already has dbt_utils or dbt-expectations, wire those tests up t
 ## Project layout
 
 ```
-macros/tests/        reconcile_row_count, reconcile_sum, unique_grain
+macros/tests/        reconcile_row_count, reconcile_sum, reconcile_sum_by, unique_grain
 models/staging/      stg_orders (re-synced duplicates left in), stg_order_lines (the line spine),
-                     stg_order_totals (the order spine), stg_refunds (partial refunds)
-models/marts/        fct_order_lines and fct_orders_net (fixed), *_buggy (broken on purpose)
-analyses/            reconcile_report: the table above
+                     stg_order_totals (the order spine), stg_refunds (partial refunds),
+                     stg_sales_orders (Episode 5: USD and CAD sales)
+models/marts/        fct_order_lines, fct_orders_net, fct_revenue_monthly (fixed), *_buggy (broken on purpose)
+seeds/               raw data, plus fiscal_calendar (4-5-4), fx_rates and gl_revenue (the books) for Episode 5
+analyses/            reconcile_report (the first table above), revenue_gap (4.82M -> 4.10M)
 .claude/skills/      reconcile-review: the agent skill
 examples/            a review the skill produced
-scripts/             generate_data.py: synthetic data with a realistic long tail and partial refunds
+scripts/             generate_data.py: synthetic data with a realistic long tail, partial refunds and two currencies
 ```
 
 ## Agent skill: reconcile-review

@@ -44,5 +44,15 @@ jobs:
           fi
           dbt test --select fct_orders_net_buggy,test_name:not_null reconcile_sum_fct_orders_net_buggy_refund_amount__amount__ref_stg_refunds_
 
+      - name: Two truths fails only the zero check against the ledger
+        run: |
+          if dbt build --select rpt_revenue_dashboard_buggy; then
+            echo "::error::rpt_revenue_dashboard_buggy passed. The ledger check should have caught the second definition."
+            exit 1
+          fi
+          dbt test --select rpt_revenue_dashboard_buggy,test_name:unique rpt_revenue_dashboard_buggy,test_name:not_null rpt_revenue_dashboard_buggy,test_name:unique_grain
+
       - name: Reconciliation report
-        run: dbt show --select reconcile_report
+        run: |
+          dbt show --select reconcile_report
+          dbt show --select revenue_gap

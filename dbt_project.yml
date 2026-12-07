@@ -25,3 +25,16 @@ seeds:
       +column_types:
         amount: decimal(18, 2)
         updated_at: timestamp
+    raw_sales_orders:
+      +column_types:
+        ordered_at: timestamp
+        amount: decimal(18, 2)
+    fiscal_calendar:
+      +column_types:
+        calendar_date: date
+    fx_rates:
+      +column_types:
+        rate_to_usd: decimal(10, 4)
+    gl_revenue:
+      +column_types:
+        revenue_usd: decimal(18, 2)
