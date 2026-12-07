@@ -149,6 +149,8 @@ The repo ships an [Agent Skill](.claude/skills/reconcile-review/SKILL.md) that d
 
 Example output on the buggy model: [examples/review_fct_order_lines_buggy.md](examples/review_fct_order_lines_buggy.md). Besides the dropped lines, it flags that the dedup's sort key ties within each order, so *which* line survives is arbitrary between builds.
 
+A companion skill, [`dbt-document`](https://github.com/Kevin-yyuan/dbt-agent-skills), writes the grain into each model's YAML description, so this review has a stated grain to check against.
+
 ## Roadmap
 
 - [x] An agent skill that reviews a fact table this way (`reconcile-review`)
