@@ -53,13 +53,15 @@ Net revenue goes *up* when refunds are added. The refund total still reconciles,
 
 ## The third bug: two truths
 
-From [Episode 5 of Grain of Truth](https://www.youtube.com/@grainoftruthdata). Sales says November revenue was **4.82M**. Finance says **4.10M**. Same orders, two numbers, and neither query has an error in it:
+From [Episode 5 of Grain of Truth](https://youtu.be/llgdgwnKiwU). Sales says November revenue was **4.82M**. Finance says **4.10M**. Same orders, two numbers, and neither query has an error in it:
 
 | model | November | definition |
 |---|---:|---|
 | `rpt_revenue_dashboard_buggy` | 4,820,000.00 | calendar month, amounts summed as typed (USD and CAD mixed) |
 | `fct_revenue_monthly` (fixed) | 4,100,000.00 | fiscal month (4-5-4), CAD converted at the month's average rate |
 | `gl_revenue` (the books) | 4,100,000.00 | closed fiscal months |
+
+(The episode converts at the rate on each order date. This demo uses one rate per fiscal month.)
 
 Don't pick a winner. Walk from one definition to the other (`dbt show --select revenue_gap`):
 
